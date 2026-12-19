@@ -75,5 +75,33 @@ class BruteforceTests(unittest.TestCase):
         self.assertNotIn("BRUTEFORCE", ids(self._logins(10, status=200)))
 
 
+class BruteforceWindowTests(unittest.TestCase):
+    def _at(self, minutes_apart, n=5):
+        log = "".join(
+            f'203.0.113.20 - - [19/Dec/2026:10:{i * minutes_apart:02d}:00 +0000] '
+            '"POST /rest/user/login HTTP/1.1" 401 1 "-" "x"\n' for i in range(n))
+        return scan(parse_file(io.StringIO(log)), 5, 60)
+
+    def test_five_failures_within_window_alert(self):
+        log = "".join(
+            f'203.0.113.20 - - [19/Dec/2026:10:00:{i * 2:02d} +0000] '
+            '"POST /rest/user/login HTTP/1.1" 401 1 "-" "x"\n' for i in range(5))
+        self.assertIn("BRUTEFORCE", ids(scan(parse_file(io.StringIO(log)), 5, 60)))
+
+    def test_five_failures_spread_over_minutes_do_not_alert(self):
+        self.assertNotIn("BRUTEFORCE", ids(self._at(5)))   # one every 5 minutes
+
+    def test_burst_found_after_old_failures(self):
+        from weblog_detector.detector import burst_in_window
+        times = ["19/Dec/2026:09:00:00 +0000", "19/Dec/2026:09:30:00 +0000"] + \
+                [f"19/Dec/2026:10:00:0{i} +0000" for i in range(5)]
+        self.assertTrue(burst_in_window(times, 5, 60))
+
+    def test_unsorted_input_is_handled(self):
+        from weblog_detector.detector import burst_in_window
+        times = [f"19/Dec/2026:10:00:0{i} +0000" for i in (4, 0, 3, 1, 2)]
+        self.assertTrue(burst_in_window(times, 5, 60))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -20,12 +20,14 @@ def main(argv=None) -> int:
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--threshold", type=int, default=5,
                     help="failed logins from one IP before brute-force alert (default 5)")
+    ap.add_argument("--window", type=int, default=60,
+                    help="seconds in which those failed logins must happen (default 60)")
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
 
     handle = sys.stdin if args.logfile == "-" else open(args.logfile, encoding="utf-8", errors="replace")
     with handle:
-        findings = scan(parse_file(handle), args.threshold)
+        findings = scan(parse_file(handle), args.threshold, args.window)
 
     floor = SEV_ORDER[args.min_severity]
     findings = [f for f in findings if SEV_ORDER[f.severity] >= floor]

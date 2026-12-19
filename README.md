@@ -16,7 +16,7 @@ A small, dependency-free Python tool that scans web access logs for common attac
 | `TRAVERSAL` | Directory traversal (`../`, `..%2f`) | CWE-22 | high |
 | `SENSITIVE-FILE` | Requests for backups and config files (`.bak`, `.env`, `.git`, ...) | CWE-538 | medium |
 | `METRICS` | Probing `/metrics`, `/actuator`, `/debug` | CWE-200 | low |
-| `BRUTEFORCE` | Repeated failed logins from one IP (rate-based) | CWE-307 | high |
+| `BRUTEFORCE` | N failed logins from one IP within a time window (default 5 in 60 s) | CWE-307 | high |
 
 Requests are URL-decoded **twice**, because attackers double-encode to slip past filters (the null-byte write-up is exactly that case).
 
@@ -28,7 +28,7 @@ Python 3.8+, standard library only.
 python -m weblog_detector samples/access.log
 python -m weblog_detector access.log --min-severity high
 python -m weblog_detector access.log --json
-python -m weblog_detector access.log --threshold 10
+python -m weblog_detector access.log --threshold 10 --window 120
 cat access.log | python -m weblog_detector -
 ```
 
@@ -54,6 +54,9 @@ python -m unittest discover -s tests -t .
 
 - Signature rules catch known patterns; a determined attacker can obfuscate around them. Treat findings as leads, not verdicts.
 - A match does not mean the attack worked. Check the response status and the application.
+- Requests are decoded twice (what the target server does). Triple-encoded payloads slip through.
+- `METRICS` matches only paths that start with `/metrics`, `/actuator`, ...; the same data at `/api/metrics` is missed. Adjust for your app.
+- Brute force is counted per IP. An attacker rotating IPs stays under the threshold; grouping by subnet or by target account (needs the application log) would catch that.
 - Access logs usually omit POST bodies, so attacks sent in a body are invisible here.
 - Rules can produce false positives (a user searching for a quote and `--`, for example). Tune them for your traffic.
 
