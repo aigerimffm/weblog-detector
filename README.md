@@ -2,7 +2,7 @@
 
 [Русская версия](README.ru.md)
 
-A small, dependency-free Python tool that scans web access logs for common attacks. Every rule maps to a vulnerability class and a CWE, and each one corresponds to an attack I worked through by hand in my [security write-ups](https://github.com/aigerimffm/security-writeups) (the "Detection" sections there are what this tool implements).
+A small, dependency-free Python tool that scans web access logs for common attacks. Every rule maps to a vulnerability class and a CWE, and each one corresponds to an attack worked through by hand in the [security write-ups](https://github.com/aigerimffm/security-writeups) (the "Detection" sections there are what this tool implements).
 
 ## What it detects
 
