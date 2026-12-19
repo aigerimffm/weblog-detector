@@ -1,0 +1,64 @@
+# weblog-detector
+
+[Русская версия](README.ru.md)
+
+A small, dependency-free Python tool that scans web access logs for common attacks. Every rule maps to a vulnerability class and a CWE, and each one corresponds to an attack I worked through by hand in my [security write-ups](https://github.com/aigerimffm/security-writeups) (the "Detection" sections there are what this tool implements).
+
+## What it detects
+
+| Rule | Attack | CWE | Severity |
+|---|---|---|---|
+| `SQLI-UNION` | UNION-based SQL injection | CWE-89 | high |
+| `SQLI-AUTH` | SQL injection: login bypass (`' OR 1=1--`) | CWE-89 | high |
+| `SQLI-SCHEMA` | Probing database metadata (`sqlite_master`, `information_schema`) | CWE-89 | high |
+| `XSS` | Script / iframe / event-handler markup in parameters | CWE-79 | high |
+| `NULLBYTE` | Poison null byte, including double-encoded `%2500` | CWE-158 | high |
+| `TRAVERSAL` | Directory traversal (`../`, `..%2f`) | CWE-22 | high |
+| `SENSITIVE-FILE` | Requests for backups and config files (`.bak`, `.env`, `.git`, ...) | CWE-538 | medium |
+| `METRICS` | Probing `/metrics`, `/actuator`, `/debug` | CWE-200 | low |
+| `BRUTEFORCE` | Repeated failed logins from one IP (rate-based) | CWE-307 | high |
+
+Requests are URL-decoded **twice**, because attackers double-encode to slip past filters (the null-byte write-up is exactly that case).
+
+## Usage
+
+Python 3.8+, standard library only.
+
+```
+python -m weblog_detector samples/access.log
+python -m weblog_detector access.log --min-severity high
+python -m weblog_detector access.log --json
+python -m weblog_detector access.log --threshold 10
+cat access.log | python -m weblog_detector -
+```
+
+Input is the Apache/nginx *combined* log format. The exit code is `1` if any high-severity finding exists, so it can gate a script or CI job.
+
+Example output on the included synthetic log:
+
+```
+[HIGH  ] line 5    SQLI-AUTH      CWE-89   203.0.113.5  POST /rest/user/login?email=%27%20OR%201%3D1%3B--
+[HIGH  ] line 11   NULLBYTE       CWE-158  203.0.113.9  GET /ftp/package.json.bak%2500.md
+[HIGH  ] line 18   BRUTEFORCE     CWE-307  203.0.113.20  6 failed logins
+...
+11 finding(s): SQLI-UNION=2, SENSITIVE-FILE=2, SQLI-AUTH=1, ...
+```
+
+## Tests
+
+```
+python -m unittest discover -s tests -t .
+```
+
+## Limits (honest)
+
+- Signature rules catch known patterns; a determined attacker can obfuscate around them. Treat findings as leads, not verdicts.
+- A match does not mean the attack worked. Check the response status and the application.
+- Access logs usually omit POST bodies, so attacks sent in a body are invisible here.
+- Rules can produce false positives (a user searching for a quote and `--`, for example). Tune them for your traffic.
+
+The sample log is synthetic and uses reserved documentation IP ranges (`192.0.2.0/24`, `203.0.113.0/24`).
+
+## License
+
+MIT
