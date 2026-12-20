@@ -30,9 +30,10 @@ python -m weblog_detector access.log --min-severity high
 python -m weblog_detector access.log --json
 python -m weblog_detector access.log --threshold 10 --window 120
 cat access.log | python -m weblog_detector -
+python -m weblog_detector access.log --format caddy
 ```
 
-Input is the Apache/nginx *combined* log format. The exit code is `1` if any high-severity finding exists, so it can gate a script or CI job.
+Supported inputs: Apache/nginx *combined* and Caddy JSON access logs. The format is detected per line; `--format combined|caddy` forces one. The exit code is `1` if any high-severity finding exists, so it can gate a script or CI job.
 
 Example output on the included synthetic log:
 
@@ -43,6 +44,15 @@ Example output on the included synthetic log:
 ...
 11 finding(s): SQLI-UNION=2, SENSITIVE-FILE=2, SQLI-AUTH=1, ...
 ```
+
+## First run on a real log
+
+The first run on real traffic (three days of a small server's Caddy log, 17,212 requests) exposed two problems that the synthetic sample could not show:
+
+1. The tool understood 0 of 17,212 lines: Caddy writes JSON, not *combined*. A Caddy parser was added. "0 findings" from a tool that parsed nothing is not "clean".
+2. `SENSITIVE-FILE` raised 29 false positives on responses with status 200: 28 were a login page receiving the probed path in a query parameter (`/login.html?back=/.env`), 1 was a legitimate `.xml.gz` attachment download. The rule now looks at the path only, and a bare `.gz` is no longer flagged (`.sql.gz` and `.tar.gz` still are).
+
+After the fix: 676 findings, none with status 200 (363 × 401, 238 × 302, 75 × 404), i.e. background probing for `.env` / `.git` files that did not succeed. This is one log from one server, so it is a data point, not a measured precision or recall.
 
 ## Tests
 
@@ -58,6 +68,7 @@ python -m unittest discover -s tests -t .
 - `METRICS` matches only paths that start with `/metrics`, `/actuator`, ...; the same data at `/api/metrics` is missed. Adjust for your app.
 - Brute force is counted per IP. An attacker rotating IPs stays under the threshold; grouping by subnet or by target account (needs the application log) would catch that.
 - Access logs usually omit POST bodies, so attacks sent in a body are invisible here.
+- `SENSITIVE-FILE` and `METRICS` look at the path only; a sensitive name placed in a query parameter is not matched.
 - Rules can produce false positives (a user searching for a quote and `--`, for example). Tune them for your traffic.
 
 The sample log is synthetic and uses reserved documentation IP ranges (`192.0.2.0/24`, `203.0.113.0/24`).
