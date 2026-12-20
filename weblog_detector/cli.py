@@ -6,7 +6,7 @@ from collections import Counter
 
 from . import __version__
 from .detector import scan
-from .parser import parse_file
+from .parser import FORMATS, parse_file
 
 SEV_ORDER = {"low": 0, "medium": 1, "high": 2}
 
@@ -15,7 +15,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="weblog-detector",
         description="Find web attacks (SQLi, XSS, traversal, null byte, ...) in access logs.")
-    ap.add_argument("logfile", help="access log in combined format ('-' for stdin)")
+    ap.add_argument("logfile", help="access log: combined or Caddy JSON ('-' for stdin)")
+    ap.add_argument("--format", choices=FORMATS, default="auto",
+                    help="log format (default: detect from each line)")
     ap.add_argument("--min-severity", choices=SEV_ORDER, default="low")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--threshold", type=int, default=5,
@@ -27,7 +29,7 @@ def main(argv=None) -> int:
 
     handle = sys.stdin if args.logfile == "-" else open(args.logfile, encoding="utf-8", errors="replace")
     with handle:
-        findings = scan(parse_file(handle), args.threshold, args.window)
+        findings = scan(parse_file(handle, args.format), args.threshold, args.window)
 
     floor = SEV_ORDER[args.min_severity]
     findings = [f for f in findings if SEV_ORDER[f.severity] >= floor]

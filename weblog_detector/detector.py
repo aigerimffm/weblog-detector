@@ -1,7 +1,7 @@
 """Apply rules to entries and add behavioural (rate-based) detections."""
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Iterable, List
 
 from .parser import Entry
@@ -21,14 +21,14 @@ class Finding:
     hint: str
 
 
-TIME_FORMAT = "%d/%b/%Y:%H:%M:%S %z"
+PATH_ONLY = {"METRICS", "SENSITIVE-FILE"}
 
 
 def burst_in_window(times, threshold, window_seconds):
     """True if `threshold` events fit inside `window_seconds` seconds."""
     if len(times) < threshold:
         return False
-    times = sorted(datetime.strptime(t, TIME_FORMAT) for t in times)
+    times = sorted(times)
     for i in range(len(times) - threshold + 1):
         if times[i + threshold - 1] - times[i] <= timedelta(seconds=window_seconds):
             return True
@@ -42,8 +42,9 @@ def scan(entries: Iterable[Entry], bruteforce_threshold: int = 5,
 
     for e in entries:
         for rule in RULES:
-            # METRICS looks at the path only; the others at the full request.
-            subject = e.path if rule.id == "METRICS" else e.decoded
+            # These rules look at the path only: a probed name inside a query
+            # parameter (e.g. /login?back=/.env) is not a request for that file.
+            subject = e.path if rule.id in PATH_ONLY else e.decoded
             if rule.pattern.search(subject):
                 findings.append(Finding(rule.id, rule.name, rule.cwe, rule.severity,
                                         e.ip, e.line_no, f"{e.method} {e.target}",

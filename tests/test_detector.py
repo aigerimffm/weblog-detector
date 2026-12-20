@@ -3,6 +3,12 @@ import unittest
 
 from weblog_detector.detector import scan
 from weblog_detector.parser import decode, parse_file, parse_line
+import json
+from datetime import datetime, timezone
+
+
+def _t(hms):
+    return datetime.strptime(f"19/Dec/2026:{hms} +0000", "%d/%b/%Y:%H:%M:%S %z")
 
 
 def run(*requests, status=200, ip="198.51.100.1", threshold=5):
@@ -46,6 +52,15 @@ class RuleTests(unittest.TestCase):
 
     def test_backup_file(self):
         self.assertIn("SENSITIVE-FILE", ids(run("/ftp/package.json.bak")))
+
+    def test_sensitive_name_in_query_is_not_a_file_request(self):
+        self.assertNotIn("SENSITIVE-FILE", ids(run("/login.html?back=%2F.env")))
+        self.assertIn("SENSITIVE-FILE", ids(run("/.env?x=1")))
+
+    def test_plain_gz_download_is_not_flagged_but_sql_gz_is(self):
+        self.assertNotIn("SENSITIVE-FILE", ids(run("/download/report.xml.gz")))
+        self.assertIn("SENSITIVE-FILE", ids(run("/backup/db.sql.gz")))
+        self.assertIn("SENSITIVE-FILE", ids(run("/site.tar.gz")))
 
     def test_traversal(self):
         self.assertIn("TRAVERSAL", ids(run("/ftp/..%2f..%2fetc/passwd")))
@@ -93,14 +108,48 @@ class BruteforceWindowTests(unittest.TestCase):
 
     def test_burst_found_after_old_failures(self):
         from weblog_detector.detector import burst_in_window
-        times = ["19/Dec/2026:09:00:00 +0000", "19/Dec/2026:09:30:00 +0000"] + \
-                [f"19/Dec/2026:10:00:0{i} +0000" for i in range(5)]
+        times = [_t("09:00:00"), _t("09:30:00")] + [_t(f"10:00:0{i}") for i in range(5)]
         self.assertTrue(burst_in_window(times, 5, 60))
 
     def test_unsorted_input_is_handled(self):
         from weblog_detector.detector import burst_in_window
-        times = [f"19/Dec/2026:10:00:0{i} +0000" for i in (4, 0, 3, 1, 2)]
+        times = [_t(f"10:00:0{i}") for i in (4, 0, 3, 1, 2)]
         self.assertTrue(burst_in_window(times, 5, 60))
+
+
+def caddy(uri, status=200, ts=1797771213.5, ip="198.51.100.7", method="GET"):
+    return json.dumps({"ts": ts, "request": {"remote_ip": ip, "method": method,
+                                             "uri": uri}, "status": status})
+
+
+class CaddyTests(unittest.TestCase):
+    def test_parses_caddy_line(self):
+        e = parse_line(caddy("/a?b=1", 404))
+        self.assertEqual((e.ip, e.method, e.path, e.status), ("198.51.100.7", "GET", "/a", 404))
+        self.assertEqual(e.time, datetime.fromtimestamp(1797771213.5, timezone.utc))
+
+    def test_broken_json_is_skipped(self):
+        self.assertIsNone(parse_line('{"ts": 1797771213.5, "requ'))
+
+    def test_json_without_request_is_skipped(self):
+        self.assertIsNone(parse_line('{"level":"info","msg":"started"}'))
+
+    def test_detects_attack_in_caddy_log(self):
+        log = caddy("/ftp/package.json.bak%2500.md") + "\n"
+        self.assertIn("NULLBYTE", ids(scan(parse_file(io.StringIO(log)))))
+
+    def test_mixed_formats_in_one_file(self):
+        log = (caddy("/a") + "\n" +
+               '1.2.3.4 - - [19/Dec/2026:10:00:00 +0000] "GET /b HTTP/1.1" 200 1 "-" "x"\n')
+        self.assertEqual([e.path for e in parse_file(io.StringIO(log))], ["/a", "/b"])
+
+    def test_forced_format_does_not_guess(self):
+        self.assertIsNone(parse_line(caddy("/a"), fmt="combined"))
+
+    def test_bruteforce_across_formats_compares_times(self):
+        log = "".join(caddy("/rest/user/login", 401, ts=1797771213 + i, method="POST") + "\n"
+                      for i in range(5))
+        self.assertIn("BRUTEFORCE", ids(scan(parse_file(io.StringIO(log)), 5, 60)))
 
 
 if __name__ == "__main__":

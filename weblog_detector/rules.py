@@ -41,7 +41,7 @@ RULES = [
          _r(r"(\.\./|\.\.\\|%2e%2e)"),
          "Directory traversal sequence."),
     Rule("SENSITIVE-FILE", "Access to backup / sensitive file", "CWE-538", "medium",
-         _r(r"\.(bak|old|orig|swp|sql|kdbx|env|git|zip|tar|gz)(\b|$)|/\.git/|/\.env"),
+         _r(r"\.(bak|old|orig|swp|sql|kdbx|env|git|zip|tar)(\b|$)|/\.git/|/\.env"),
          "Request for a backup or configuration file."),
     Rule("METRICS", "Probing of monitoring endpoints", "CWE-200", "low",
          _r(r"^/(metrics|actuator|debug|server-status)\b"),
