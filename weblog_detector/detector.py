@@ -19,6 +19,7 @@ class Finding:
     request: str
     status: int
     hint: str
+    path: str = ""   # empty for behavioural findings
 
 
 PATH_ONLY = {"METRICS", "SENSITIVE-FILE"}
@@ -48,7 +49,7 @@ def scan(entries: Iterable[Entry], bruteforce_threshold: int = 5,
             if rule.pattern.search(subject):
                 findings.append(Finding(rule.id, rule.name, rule.cwe, rule.severity,
                                         e.ip, e.line_no, f"{e.method} {e.target}",
-                                        e.status, rule.hint))
+                                        e.status, rule.hint, e.path))
         # Behavioural: repeated failed logins from one IP (CWE-307).
         if e.method == "POST" and "login" in e.path.lower() and e.status in (401, 403):
             failed_logins[e.ip].append(e)

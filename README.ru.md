@@ -31,6 +31,15 @@ python -m weblog_detector access.log --json
 python -m weblog_detector access.log --threshold 10 --window 120
 cat access.log | python -m weblog_detector -
 python -m weblog_detector access.log --format caddy
+python -m weblog_detector access.log --allow allow.txt
+```
+
+`--allow` скрывает ожидаемые находки, например собственные проверки. Одна строка — одно исключение; совпасть должны все поля строки (`ip`, `path`, `rule`), `path` сравнивается точно. Опечатка в файле останавливает запуск, а в отчёте указано, сколько находок скрыто.
+
+```
+# собственная проверка доступности
+ip=203.0.113.5 path=/metrics
+ip=203.0.113.5 rule=SENSITIVE-FILE
 ```
 
 Поддерживаются журналы Apache/nginx в формате *combined* и JSON-журналы Caddy. Формат определяется по каждой строке; `--format combined|caddy` задаёт его принудительно. Код выхода `1`, если есть находка высокой важности, — так инструмент можно поставить в скрипт или CI.

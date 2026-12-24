@@ -31,6 +31,15 @@ python -m weblog_detector access.log --json
 python -m weblog_detector access.log --threshold 10 --window 120
 cat access.log | python -m weblog_detector -
 python -m weblog_detector access.log --format caddy
+python -m weblog_detector access.log --allow allow.txt
+```
+
+`--allow` hides expected findings, such as the operator's own checks. One exception per line; every field on the line must match (`ip`, `path`, `rule`), `path` is compared exactly. A misspelled entry stops the run, and the report says how many findings were hidden.
+
+```
+# own availability check
+ip=203.0.113.5 path=/metrics
+ip=203.0.113.5 rule=SENSITIVE-FILE
 ```
 
 Supported inputs: Apache/nginx *combined* and Caddy JSON access logs. The format is detected per line; `--format combined|caddy` forces one. The exit code is `1` if any high-severity finding exists, so it can gate a script or CI job.

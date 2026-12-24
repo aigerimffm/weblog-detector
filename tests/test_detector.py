@@ -4,6 +4,7 @@ import unittest
 from weblog_detector.detector import scan
 from weblog_detector.parser import decode, parse_file, parse_line
 import json
+from weblog_detector.allowlist import apply_allowlist, is_allowed, parse_allowlist
 from datetime import datetime, timezone
 
 
@@ -150,6 +151,32 @@ class CaddyTests(unittest.TestCase):
         log = "".join(caddy("/rest/user/login", 401, ts=1797771213 + i, method="POST") + "\n"
                       for i in range(5))
         self.assertIn("BRUTEFORCE", ids(scan(parse_file(io.StringIO(log)), 5, 60)))
+
+
+class AllowlistTests(unittest.TestCase):
+    found = {"ip": "203.0.113.5", "path": "/.env", "rule": "SENSITIVE-FILE"}
+
+    def test_all_fields_must_match(self):
+        self.assertFalse(is_allowed(self.found, [{"ip": "203.0.113.5", "path": "/health"}]))
+        self.assertTrue(is_allowed(self.found, [{"ip": "203.0.113.5", "path": "/.env"}]))
+
+    def test_empty_exception_hides_nothing(self):
+        self.assertFalse(is_allowed(self.found, [{}]))
+
+    def test_comments_and_blank_lines(self):
+        text = "# own check\n\nip=203.0.113.5 rule=XSS  # why\n"
+        self.assertEqual(parse_allowlist(io.StringIO(text)),
+                         [{"ip": "203.0.113.5", "rule": "XSS"}])
+
+    def test_typos_are_rejected(self):
+        for bad in ("pth=/x", "ip=", "203.0.113.5", "ip=1 ip=2"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_allowlist(io.StringIO(bad))
+
+    def test_hides_only_the_matching_finding(self):
+        findings = run("/.env", "/backup.sql")
+        left = apply_allowlist(findings, [{"path": "/.env"}])
+        self.assertEqual([f.path for f in left], ["/backup.sql"])
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import sys
 from collections import Counter
 
 from . import __version__
+from .allowlist import apply_allowlist, parse_allowlist
 from .detector import scan
 from .parser import FORMATS, parse_file
 
@@ -24,12 +25,26 @@ def main(argv=None) -> int:
                     help="failed logins from one IP before brute-force alert (default 5)")
     ap.add_argument("--window", type=int, default=60,
                     help="seconds in which those failed logins must happen (default 60)")
+    ap.add_argument("--allow", metavar="FILE",
+                    help="exceptions file: lines such as 'ip=203.0.113.5 path=/health'")
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
+
+    exceptions = []
+    if args.allow:
+        try:
+            with open(args.allow, encoding="utf-8-sig") as allow_file:
+                exceptions = parse_allowlist(allow_file)
+        except (OSError, ValueError) as error:
+            ap.error(str(error))   # exit code 2: never run with a broken allowlist
 
     handle = sys.stdin if args.logfile == "-" else open(args.logfile, encoding="utf-8", errors="replace")
     with handle:
         findings = scan(parse_file(handle, args.format), args.threshold, args.window)
+
+    total = len(findings)
+    findings = apply_allowlist(findings, exceptions)
+    hidden = total - len(findings)
 
     floor = SEV_ORDER[args.min_severity]
     findings = [f for f in findings if SEV_ORDER[f.severity] >= floor]
@@ -45,6 +60,8 @@ def main(argv=None) -> int:
             by = Counter(f.rule_id for f in findings)
             print(": " + ", ".join(f"{k}={v}" for k, v in by.most_common()), end="")
         print()
+        if hidden:
+            print(f"{hidden} hidden by allowlist")
     # exit code 1 if anything high-severity: handy for CI / scripts
     return 1 if any(f.severity == "high" for f in findings) else 0
 
