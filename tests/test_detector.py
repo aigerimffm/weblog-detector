@@ -1,7 +1,7 @@
 import io
 import unittest
 
-from weblog_detector.detector import scan
+from weblog_detector.detector import outcome, scan
 from weblog_detector.parser import decode, parse_file, parse_line
 import json
 from weblog_detector.allowlist import apply_allowlist, is_allowed, parse_allowlist
@@ -177,6 +177,21 @@ class AllowlistTests(unittest.TestCase):
         findings = run("/.env", "/backup.sql")
         left = apply_allowlist(findings, [{"path": "/.env"}])
         self.assertEqual([f.path for f in left], ["/backup.sql"])
+
+
+class OutcomeTests(unittest.TestCase):
+    def test_codes_map_to_outcomes(self):
+        expected = {200: "answered", 206: "answered", 302: "redirected", 401: "denied",
+                    403: "denied", 404: "not-found", 500: "error", 502: "error",
+                    400: "other", 422: "other"}
+        for status, name in expected.items():
+            self.assertEqual(outcome(status), name, status)
+
+    def test_finding_carries_outcome_and_keeps_severity(self):
+        ok = run("/.env", status=200)[0]
+        refused = run("/.env", status=403)[0]
+        self.assertEqual((ok.outcome, refused.outcome), ("answered", "denied"))
+        self.assertEqual(ok.severity, refused.severity)
 
 
 if __name__ == "__main__":

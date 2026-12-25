@@ -54,12 +54,15 @@ def main(argv=None) -> int:
     else:
         for f in findings:
             print(f"[{f.severity.upper():6}] line {f.line_no:<4} {f.rule_id:<14} "
-                  f"{f.cwe:<8} {f.ip}  {f.request[:90]}")
+                  f"{f.cwe:<8} {f.outcome:<10} {f.ip}  {f.request[:90]}")
         print(f"\n{len(findings)} finding(s)", end="")
         if findings:
             by = Counter(f.rule_id for f in findings)
             print(": " + ", ".join(f"{k}={v}" for k, v in by.most_common()), end="")
         print()
+        if findings:
+            results = Counter(f.outcome for f in findings)
+            print("by outcome: " + ", ".join(f"{k}={v}" for k, v in results.most_common()))
         if hidden:
             print(f"{hidden} hidden by allowlist")
     # exit code 1 if anything high-severity: handy for CI / scripts

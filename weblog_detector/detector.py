@@ -1,11 +1,26 @@
 """Apply rules to entries and add behavioural (rate-based) detections."""
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Iterable, List
 
 from .parser import Entry
 from .rules import RULES
+
+
+def outcome(status):
+    """What the server did with the request. 'answered' does not prove success."""
+    if status in (401, 403):
+        return "denied"
+    if status == 404:
+        return "not-found"
+    if 200 <= status < 300:
+        return "answered"
+    if 300 <= status < 400:
+        return "redirected"
+    if status >= 500:
+        return "error"
+    return "other"
 
 
 @dataclass
@@ -20,6 +35,10 @@ class Finding:
     status: int
     hint: str
     path: str = ""   # empty for behavioural findings
+    outcome: str = field(init=False, default="")
+
+    def __post_init__(self):
+        self.outcome = outcome(self.status)
 
 
 PATH_ONLY = {"METRICS", "SENSITIVE-FILE"}

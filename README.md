@@ -54,6 +54,10 @@ Example output on the included synthetic log:
 11 finding(s): SQLI-UNION=2, SENSITIVE-FILE=2, SQLI-AUTH=1, ...
 ```
 
+## Outcome
+
+Each finding also says what the server did with the request: `answered` (2xx), `redirected` (3xx), `denied` (401, 403), `not-found` (404), `error` (5xx) or `other`. Severity stays tied to the rule and nothing is hidden. Look at `answered` and `error` first, but `answered` does not prove an attack worked: a login page or a catch-all route also returns 200.
+
 ## First run on a real log
 
 The first run on real traffic (three days of a small server's Caddy log, 17,212 requests) exposed two problems that the synthetic sample could not show:
